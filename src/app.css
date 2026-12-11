@@ -1,0 +1,146 @@
+@import "tailwindcss";
+
+/* Scan src/ explicitly for Tailwind classes. */
+@source "./";
+
+/* Manrope (variable weight, Latin subset only, ~24 KB, OFL-1.1), bundled so it works offline.
+   Used for the footer credit. */
+@font-face {
+  font-family: "Manrope Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 800;
+  src: url("../node_modules/@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Inter", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, "Cantarell", "Ubuntu", sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", "Fira Code", "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+  --color-accent-400: #8b7bff;
+  --color-accent-500: #6d5efc;
+  --color-accent-600: #5a49f0;
+}
+
+/* Native widgets (dropdown popups, scrollbars) follow the app theme. */
+html {
+  color-scheme: light;
+}
+html.dark {
+  color-scheme: dark;
+}
+
+/* UI palettes used by App.svelte: modern (default here) and terminal, each light and dark.
+   The terminal class and .dark are set on <html>. */
+:root {
+  --t-font: var(--font-sans);
+  --t-size: 13px;
+  --t-radius: 12px;
+  --t-radius-sm: 8px;
+  --t-control: 32px;
+  --t-pad: 12px;
+  --t-head-py: 10px;
+  --t-head-px: 16px;
+  --t-side-w: 256px;
+  --t-side-pad: 8px;
+  --t-row: 8px 10px;
+  --t-pane-head: 7px 12px;
+  --t-gap: 8px;
+  --t-bg: #fafafa;
+  --t-panel: #ffffff;
+  --t-card: #ffffff;
+  --t-line: #e4e4e7;
+  --t-hover: #0000000a;
+  --t-fg: #3f3f46;
+  --t-strong: #18181b;
+  --t-mut: #8e8e98;
+  --t-acc: #6d5efc;
+  --t-acc-dim: #6d5efc1a;
+  --t-on-acc: #ffffff;
+  --t-add: #16a34a;
+  --t-del: #dc2626;
+  --t-warn: #b45309;
+}
+html.dark {
+  --t-bg: #0b0d12;
+  --t-panel: #11141b;
+  --t-card: #0f1117;
+  --t-line: #ffffff14;
+  --t-hover: #ffffff0d;
+  --t-fg: #d4d4d8;
+  --t-strong: #ffffff;
+  --t-mut: #71717a;
+  --t-acc: #8b7bff;
+  --t-acc-dim: #6d5efc29;
+  --t-add: #4ade80;
+  --t-del: #f87171;
+  --t-warn: #fbbf24;
+}
+html.terminal {
+  --t-font: var(--font-mono);
+  --t-size: 12px;
+  --t-radius: 4px;
+  --t-radius-sm: 3px;
+  --t-control: 24px;
+  --t-pad: 10px;
+  --t-head-py: 6px;
+  --t-head-px: 14px;
+  --t-side-w: 226px;
+  --t-side-pad: 8px 6px;
+  --t-row: 4px 6px;
+  --t-pane-head: 4px 10px;
+  --t-gap: 6px;
+  --t-bg: #f6f7f3;
+  --t-panel: #eceee8;
+  --t-card: #fbfcf9;
+  --t-line: #d3d9cf;
+  --t-hover: #0000000a;
+  --t-fg: #2f382f;
+  --t-strong: #141a14;
+  --t-mut: #75837a;
+  --t-acc: #15803d;
+  --t-acc-dim: #15803d1f;
+  --t-on-acc: #f6f7f3;
+  --t-add: #15803d;
+  --t-del: #dc2626;
+  --t-warn: #b45309;
+}
+html.terminal.dark {
+  --t-bg: #0a0c0a;
+  --t-panel: #0e110e;
+  --t-card: #0b0e0b;
+  --t-line: #1f2a1f;
+  --t-hover: #ffffff08;
+  --t-fg: #c9d1c9;
+  --t-strong: #e2e8e2;
+  --t-mut: #5b6b5b;
+  --t-acc: #4ade80;
+  --t-acc-dim: #4ade8026;
+  --t-on-acc: #0a0c0a;
+  --t-add: #4ade80;
+  --t-del: #f87171;
+  --t-warn: #fbbf24;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+body {
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+/* Monaco: keep the diff overview ruler subtle and borders crisp. */
+.monaco-diff-editor .diffOverview {
+  background: transparent;
+}
+.monaco-editor .margin-view-overlays .line-numbers {
+  font-variant-numeric: tabular-nums;
+}

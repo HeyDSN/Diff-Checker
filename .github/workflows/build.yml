@@ -1,0 +1,140 @@
+# Builds the desktop app for Windows, macOS and Linux.
+#
+# - Push a tag like v0.1.5: builds all three and publishes a GitHub Release with the files.
+#   The tag must match the version in package.json and src-tauri/tauri.conf.json.
+# - Run it manually from the Actions tab: builds all three and keeps the files as
+#   workflow artifacts only (no release).
+#
+# Release files (same names as the README download table and scripts/docker-build.sh):
+#   Diff_Checker.exe                         Windows, portable
+#   Diff_Checker_<v>_x64-setup.exe           Windows, installer
+#   Diff_Checker_<v>_universal.dmg           macOS, Apple Silicon and Intel
+#   Diff_Checker_<v>_amd64.AppImage          Linux, portable
+#   Diff_Checker_<v>_amd64.deb               Debian, Ubuntu
+#   Diff_Checker-<v>-1.x86_64.rpm            Fedora, RHEL, openSUSE
+name: build
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: build (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux
+            # Oldest supported Ubuntu: the AppImage then runs on older distros too (glibc).
+            runner: ubuntu-22.04
+            args: "--bundles appimage,deb,rpm"
+            bundle: src-tauri/target/release/bundle
+          - name: windows
+            runner: windows-latest
+            args: "--bundles nsis"
+            bundle: src-tauri/target/release/bundle
+          - name: macos
+            runner: macos-latest
+            args: "--target universal-apple-darwin --bundles app,dmg"
+            bundle: src-tauri/target/universal-apple-darwin/release/bundle
+    runs-on: ${{ matrix.runner }}
+    env:
+      # The AppImage tools run without FUSE (harmless on the other runners).
+      APPIMAGE_EXTRACT_AND_RUN: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check that the tag matches the app version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          pkg=$(node -p "require('./package.json').version")
+          conf=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          if [ "$tag" != "$pkg" ] || [ "$tag" != "$conf" ]; then
+            echo "::error::Tag v$tag does not match package.json ($pkg) / tauri.conf.json ($conf)"
+            exit 1
+          fi
+
+      - name: Linux system libraries
+        if: matrix.name == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file \
+            libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.name == 'macos' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: ${{ matrix.name }}
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm tauri build ${{ matrix.args }}
+
+      # Collect the files under the release names: the "Diff Checker" / "diff-checker"
+      # prefix becomes "Diff_Checker".
+      - name: Collect files
+        shell: bash
+        run: |
+          mkdir -p out
+          shopt -s nullglob
+          for f in "${{ matrix.bundle }}"/{appimage/*.AppImage,deb/*.deb,rpm/*.rpm,nsis/*.exe,dmg/*.dmg}; do
+            name=$(basename "$f" | sed -E 's/^[Dd]iff[ _-][Cc]hecker/Diff_Checker/')
+            cp "$f" "out/$name"
+          done
+          if [ "${{ matrix.name }}" = windows ]; then
+            cp src-tauri/target/release/diff-checker.exe out/Diff_Checker.exe
+          fi
+          ls -l out
+          [ -n "$(ls out)" ] || { echo "::error::No build output found"; exit 1; }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Diff_Checker-${{ matrix.name }}
+          path: out/*
+          if-no-files-found: error
+
+  release:
+    name: publish release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+
+      - name: Checksums
+        working-directory: out
+        run: |
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: Diff Checker ${{ github.ref_name }}
+          generate_release_notes: true
+          files: out/*

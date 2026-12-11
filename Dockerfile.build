@@ -1,0 +1,48 @@
+# Isolated release build for Linux (AppImage, deb, rpm) and Windows (portable exe, NSIS installer).
+# Run through scripts/docker-build.sh; artifacts are exported to ./dist and no image is kept.
+FROM rust:1-trixie AS toolchain
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    APPIMAGE_EXTRACT_AND_RUN=1 \
+    XWIN_ACCEPT_LICENSE=1 \
+    CARGO_TERM_COLOR=never
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev \
+      build-essential file patchelf xdg-utils \
+      clang lld llvm nsis \
+    && rm -rf /var/lib/apt/lists/*
+
+# cargo-xwin expects unversioned LLVM tool names.
+RUN LLVM_BIN=$(ls -d /usr/lib/llvm-*/bin | sort -V | tail -1) && \
+    for t in clang-cl lld-link llvm-rc llvm-lib llvm-ar llvm-dlltool; do \
+      command -v "$t" >/dev/null || ln -s "$LLVM_BIN/$t" "/usr/local/bin/$t"; \
+    done
+
+COPY --from=node:22-trixie-slim /usr/local/bin/node /usr/local/bin/node
+COPY --from=node:22-trixie-slim /usr/local/lib/node_modules /usr/local/lib/node_modules
+RUN ln -s /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && npm install -g pnpm@11
+
+RUN rustup target add x86_64-pc-windows-msvc && cargo install --locked cargo-xwin
+
+FROM toolchain AS build
+WORKDIR /src
+COPY package.json pnpm-lock.yaml ./
+RUN pnpm install --frozen-lockfile
+COPY . .
+
+RUN pnpm tauri build --bundles appimage,deb,rpm
+RUN pnpm tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis
+
+# Output files are named Diff_Checker_* (bundlers write "Diff Checker" or "diff-checker").
+RUN mkdir -p /out/linux /out/windows && \
+    W=src-tauri/target/x86_64-pc-windows-msvc/release && \
+    for f in src-tauri/target/release/bundle/appimage/*.AppImage src-tauri/target/release/bundle/deb/*.deb \
+             src-tauri/target/release/bundle/rpm/*.rpm $W/bundle/nsis/*.exe; do \
+      case "$f" in *.exe) dest=/out/windows ;; *) dest=/out/linux ;; esac; \
+      cp "$f" "$dest/$(basename "$f" | sed -E 's/^[Dd]iff[ _-][Cc]hecker/Diff_Checker/')"; \
+    done && \
+    cp $W/diff-checker.exe /out/windows/Diff_Checker.exe
+
+FROM scratch AS export
+COPY --from=build /out /

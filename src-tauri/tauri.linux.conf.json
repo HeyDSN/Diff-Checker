@@ -1,0 +1,11 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "diff-checker",
+  "bundle": {
+    "linux": {
+      "deb": { "desktopTemplate": "linux/diff-checker.desktop" },
+      "rpm": { "desktopTemplate": "linux/diff-checker.desktop" },
+      "appimage": {}
+    }
+  }
+}

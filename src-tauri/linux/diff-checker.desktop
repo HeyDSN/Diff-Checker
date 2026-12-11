@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Diff Checker
+Comment=Offline diff checker
+Categories={{categories}}
+Exec={{exec}} %F
+Icon={{icon}}
+StartupWMClass=diff-checker
+Terminal=false
