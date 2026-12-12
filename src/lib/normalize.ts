@@ -32,9 +32,18 @@ function parse(text: string): unknown {
   }
 }
 
+function hasUnsafeNumber(value: unknown): boolean {
+  if (typeof value === "number") {
+    return !Number.isFinite(value) || (Number.isInteger(value) && !Number.isSafeInteger(value));
+  }
+  if (value && typeof value === "object") return Object.values(value).some(hasUnsafeNumber);
+  return false;
+}
+
 export interface NormalizeResult {
   text: string;
   error?: string;
+  precisionWarning?: string;
 }
 
 /**
@@ -45,6 +54,12 @@ export function normalize(text: string, format: StructuredFormat, sort = true): 
   if (!text.trim()) return { text };
   try {
     let value = parse(text);
+    if (hasUnsafeNumber(value)) {
+      return {
+        text,
+        precisionWarning: "This number cannot be safely normalized. Comparing both sides without normalization.",
+      };
+    }
     if (sort) value = sortKeys(value);
     const out =
       format === "json"
@@ -54,4 +69,14 @@ export function normalize(text: string, format: StructuredFormat, sort = true): 
   } catch (e) {
     return { text, error: e instanceof Error ? e.message : String(e) };
   }
+}
+
+/** Keep the comparison symmetric when normalizing either side could lose precision. */
+export function normalizePair(left: string, right: string, format: StructuredFormat) {
+  const a = normalize(left, format);
+  const b = normalize(right, format);
+  if (a.precisionWarning || b.precisionWarning) {
+    return [{ ...a, text: left }, { ...b, text: right }] as const;
+  }
+  return [a, b] as const;
 }

@@ -7,7 +7,7 @@
   import Icon, { type IconName } from "$lib/Icon.svelte";
   import logoUrl from "$lib/assets/logo.svg?inline";
   import { COMMON_LANGUAGES, languageFromContent, languageFromName, languageLabel, otherLanguages } from "$lib/languages";
-  import { normalize } from "$lib/normalize";
+  import { normalizePair } from "$lib/normalize";
   import { settings, persistSettings, isDark, applyRootClasses, type DiffPrecision, type ThemeMode, type UiStyle } from "$lib/settings.svelte";
   import { cliFiles, onFileDrop, openExternal, pickFile, readFile, saveTextAs, setWindowTitle, type LoadedFile } from "$lib/files";
 
@@ -48,22 +48,25 @@
   const shown = $derived.by(() => {
     let l = left.text;
     let r = right.text;
-    let lErr: string | undefined;
-    let rErr: string | undefined;
+    let lNote: { message: string; label: string } | undefined;
+    let rNote: { message: string; label: string } | undefined;
+    let normalizeSkipped = false;
     if (structured && settings.normalize) {
       const fmt = language as "json" | "yaml";
-      const a = normalize(l, fmt);
-      const b = normalize(r, fmt);
+      const [a, b] = normalizePair(l, r, fmt);
+      normalizeSkipped = Boolean(a.precisionWarning || b.precisionWarning);
       l = a.text;
       r = b.text;
-      lErr = a.error;
-      rErr = b.error;
+      lNote = a.precisionWarning ? { message: a.precisionWarning, label: "normalize skipped" }
+        : a.error ? { message: a.error, label: "parse error" } : undefined;
+      rNote = b.precisionWarning ? { message: b.precisionWarning, label: "normalize skipped" }
+        : b.error ? { message: b.error, label: "parse error" } : undefined;
     }
     if (settings.ignoreCase) {
       l = l.toLowerCase();
       r = r.toLowerCase();
     }
-    return { l, r, lErr, rErr };
+    return { l, r, lNote, rNote, normalizeSkipped };
   });
   const transformed = $derived((structured && settings.normalize) || settings.ignoreCase);
   const empty = $derived(!left.text && !right.text);
@@ -290,7 +293,7 @@
   const themeIcon: Record<ThemeMode, IconName> = { system: "monitor", dark: "moon", light: "sun" };
 </script>
 
-{#snippet paneHeader(side: Side, pane: Pane, err: string | undefined)}
+{#snippet paneHeader(side: Side, pane: Pane, note: { message: string; label: string } | undefined)}
   <div class="pane-head">
     {#if term}
       <span class={side === "left" ? "text-del" : "text-add"}>[{side === "left" ? "A" : "B"}]</span>
@@ -298,10 +301,10 @@
       <span class="badge {side === 'left' ? 'badge-a' : 'badge-b'}">{side === "left" ? "A" : "B"}</span>
     {/if}
     <span class="name min-w-0 flex-1 truncate" title={pane.path}>{pane.name || L(side === "left" ? "original" : "changed")}</span>
-    {#if err}
-      <span class="flex items-center gap-1 truncate text-warn" title={err}>
+    {#if note}
+      <span class="flex items-center gap-1 truncate text-warn" title={note.message}>
         {#if term}!{:else}<Icon name="alert" size={13} />{/if}
-        {L("parse error")}
+        {L(note.label)}
       </span>
     {/if}
     <span class="shrink-0 text-[11px] text-mut tabular-nums">
@@ -459,14 +462,14 @@
       <!-- Editor card -->
       <div class="card relative">
         <div class="flex border-b">
-          {@render paneHeader("left", left, shown.lErr)}
+          {@render paneHeader("left", left, shown.lNote)}
           <div class="border-l"></div>
-          {@render paneHeader("right", right, shown.rErr)}
+          {@render paneHeader("right", right, shown.rNote)}
         </div>
 
         {#if transformed && showDiff}
           <div class="border-b px-2.5 py-1 text-[11px] text-acc">
-            {term ? "# t" : "T"}ransformed view ({[structured && settings.normalize ? "normalized" : "", settings.ignoreCase ? "lowercased" : ""]
+            {term ? "# t" : "T"}ransformed view ({[structured && settings.normalize ? (shown.normalizeSkipped ? "normalization skipped" : "normalized") : "", settings.ignoreCase ? "lowercased" : ""]
               .filter(Boolean)
               .join(", ")}): editing disabled until you turn it off
           </div>
